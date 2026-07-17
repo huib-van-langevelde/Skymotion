@@ -848,12 +848,14 @@ def plot_skym(obs,fits={},truth={},samples=[],name='fig0data',
     def estsub(x,y,fits,submod,tobs,t0):
         #work out various subtraction modes input are x,y coords
         #returns a new one
+        #input are x,y, the model, a method and the times for x and y, and t0
         if submod == 'pm':
             # this needs t concatenated
             if len(tobs) > 1:
+            #if False:
                 t = np.concatenate((tobs[0]['t'],tobs[1]['t']))
             else:
-                t = obs[0]['t']
+                t = tobs[0]['t']
             estpmx = (fits['pmx'])/(MASpDEG*DAYSpYR*np.cos(np.deg2rad(fits['y0'])))
             estpmy = fits['pmy']/(MASpDEG*DAYSpYR)
             x = x-estpmx*(t-t0)
@@ -944,7 +946,9 @@ def plot_skym(obs,fits={},truth={},samples=[],name='fig0data',
         #implicit the 1st star is longest, use these times
         t_span = obs[0]['t'][-1] - obs[0]['t'][0]
         tgrid = np.linspace(obs[0]['t'][0] - 0.1*t_span, obs[0]['t'][-1] + 0.1*t_span, ntgrid)
-        tgrobs = [{'t': tgrid}] * 2
+        #260616 does not look ok, seems for 2 stars
+        #fixed this and in estsub tested for OH masers
+        tgrobs = [{'t': tgrid}] * len(obs)
 
         if truth:
             xtru, ytru = usef_fits(tgrobs, **setpar(truth, thefun, t0))
