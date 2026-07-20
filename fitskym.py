@@ -16,7 +16,7 @@ import time as utime
 import skyfield
 from skyfield.api import Loader
 
-#C2 = True
+C2 = True
 MASpDEG = 3.6e6
 #DAYSpYR = 365.24217 #replaced to Julian date definition
 DAYSpYR = 365.25
@@ -24,17 +24,18 @@ DAYSpYR = 365.25
 #Version = '1.95; works in 1,2 star case, but not for error floors'
 #Version = '1.96; improve plots for GJ3789 long track'
 #Version = '1.97; fix proper motion'
-Version = '1.98; setting range of obs for plots'
+#Version = '1.98; setting range of obs for plots'
+Version = '2.01; trying to fit sep'
 
 '''
 Bayesian and Max Likelihood fitter motions on the sky
 Facilitating switching between different functions 
 and switching various fit parameters on and off
 
-Program runs in 4 possible stages
+Program runs in 4 stages
 - Generate data
 - Find fit by minimisation of -log likelihood
-- Bayesian posteriors with emcee 
+- Bayesian posteriors with emcee
 - Plot residuals
 
 Control by external files using yaml
@@ -42,7 +43,7 @@ skym_tru_[root].yaml for generating data or supplying true values
 skym_par_[root].yaml for controling fits and bayes
 skym_data_[root].yaml for data
 
-can also generate skym_post_[root].yaml to store traces
+can also generate skym_post_root.yaml to store traces
 
 Produces output
 [ttag]_skym_out.txt
@@ -91,6 +92,8 @@ def GetArgs():
     #               help='an integer for the accumulator')
     parser.add_argument('-g','--dogenerate', action = 'store_true',
                    help='generate mock data')
+    parser.add_argument('-rs','--relativesep', action = 'store_true',
+                   help='model relative separation between 2 stars')                   
     parser.add_argument('-f','--dofit', action = 'store_true',
                    help='fit minimising likelihood')
     parser.add_argument('-nb','--skipbayes', action = 'store_true',
@@ -160,7 +163,6 @@ def pparlx(t,x0=90.,y0=30.,pmx=0.,pmy=0.,pi=1,t0=24445.):
         print('Exception on parlx')
         return np.full(len(t),-np.Inf),np.full(len(t),-np.Inf)
 
-#12 par binary fit, 1 star so no mass ratio
 def skyfpbin(tobs,x0=90.,y0=30.,pmx=0.,pmy=0.,pi=1,binP=1.,bina=0.,bine=0,binT0=0.,binom=0.,binbigOm=0.,bini=0.,t0=24445.):
     #wrapper around skyfield 
     #developed as rwful_skyf
@@ -196,7 +198,48 @@ def skyfpbin(tobs,x0=90.,y0=30.,pmx=0.,pmy=0.,pi=1,binP=1.,bina=0.,bine=0,binT0=
     predict_dec = tmp_dec + frac_delta * parallax_deg + y_obs
     return predict_ra, predict_dec
     
-#13 par 2 star version
+    
+def skyfsep(tobs,binP=1.,bina=0.,bine=0,binT0=0.,
+        binom=0.,binbigOm=0.,bini=0.,t0=24445.):
+    '''
+    This is a version that generates images for both stars
+    the input tobs = list with data for 2 stars,
+    but the return is one list with xi, yi appended
+    '''
+    
+    if (debug >= 2): print('skyfpbin:',locals())
+    tskyf0 = t0 - 2400000.5
+    tskyf = tobs[0]['t'] - 2400000.5
+    orb_a = bina
+    orb_T_0 = binT0 -2400000.5 + t0
+    orb_P = binP
+    orb_e = bine
+    orb_i = bini
+    orb_omega = binom
+    orb_Omega = binbigOm
+    #Huib took out the division here, do later
+    orb_a_deg = orb_a / MASpDEG                     # Converting orbit size from milliarcsec to degree
+    x_obs, y_obs = orbital_motion(tskyf, orb_T_0, orb_P, orb_e, orb_i, orb_omega, orb_Omega, orb_a_deg)
+    #Huib takes a guess this will work
+    #Took out mrat (making them equal mass)
+    xsec_obs, ysec_obs = orbital_motion(tskyf, orb_T_0, orb_P, orb_e, orb_i, orb_omega, orb_Omega, -1*orb_a_deg)
+    #print('H1:',x_obs,y_obs)
+    
+    #print('H2:',frac_alpha,frac_delta)
+    #Huib this is weird! The original had cosd here...
+    #predict_ra = alpha_0 * np.cos(np.radians(delta)) + (pm_alpha_deg * (t - t_0(t))) + frac_alpha * parallax_deg + x_obs
+    
+    #But Paul says you need this to agree with astropy:
+    #left out the cos dec, is that right, Huib?
+    fin_ra = x_obs
+    fin_dec = y_obs
+    fis_ra = xsec_obs
+    fis_dec = ysec_obs
+    
+    return fis_ra-fin_ra, fis_dec-fin_dec
+        
+    
+    
 def skyfc2(tobs,x0=90.,y0=30.,pmx=0.,pmy=0.,pi=1,binP=1.,bina=0.,bine=0,binT0=0.,
         binom=0.,binbigOm=0.,bini=0.,mrat=0.9,t0=24445.):
     '''
@@ -205,7 +248,7 @@ def skyfc2(tobs,x0=90.,y0=30.,pmx=0.,pmy=0.,pi=1,binP=1.,bina=0.,bine=0,binT0=0.
     but the return is one list with xi, yi appended
     '''
     
-    if (debug >= 2): print('skyfc2:',locals())
+    if (debug >= 2): print('skyfpbin:',locals())
     tskyf0 = t0 - 2400000.5
     tskyf = tobs[0]['t'] - 2400000.5
     tskys= tobs[1]['t'] - 2400000.5
@@ -246,6 +289,8 @@ def skyfc2(tobs,x0=90.,y0=30.,pmx=0.,pmy=0.,pi=1,binP=1.,bina=0.,bine=0,binT0=0.
     
     return np.concatenate((fin_ra,fis_ra)), np.concatenate((fin_dec,fis_dec))
         
+    
+    
 def earth_position(t):
     """
     From CygX1 collab
@@ -848,14 +893,12 @@ def plot_skym(obs,fits={},truth={},samples=[],name='fig0data',
     def estsub(x,y,fits,submod,tobs,t0):
         #work out various subtraction modes input are x,y coords
         #returns a new one
-        #input are x,y, the model, a method and the times for x and y, and t0
         if submod == 'pm':
             # this needs t concatenated
             if len(tobs) > 1:
-            #if False:
                 t = np.concatenate((tobs[0]['t'],tobs[1]['t']))
             else:
-                t = tobs[0]['t']
+                t = obs[0]['t']
             estpmx = (fits['pmx'])/(MASpDEG*DAYSpYR*np.cos(np.deg2rad(fits['y0'])))
             estpmy = fits['pmy']/(MASpDEG*DAYSpYR)
             x = x-estpmx*(t-t0)
@@ -946,9 +989,7 @@ def plot_skym(obs,fits={},truth={},samples=[],name='fig0data',
         #implicit the 1st star is longest, use these times
         t_span = obs[0]['t'][-1] - obs[0]['t'][0]
         tgrid = np.linspace(obs[0]['t'][0] - 0.1*t_span, obs[0]['t'][-1] + 0.1*t_span, ntgrid)
-        #260616 does not look ok, seems for 2 stars
-        #fixed this and in estsub tested for OH masers
-        tgrobs = [{'t': tgrid}] * len(obs)
+        tgrobs = [{'t': tgrid}] * 2
 
         if truth:
             xtru, ytru = usef_fits(tgrobs, **setpar(truth, thefun, t0))
@@ -1230,6 +1271,7 @@ root = opts.fileroot
 plotInteract = not opts.saveplots
 doBayes = not  opts.skipbayes
 knowTruth = opts.dogenerate or opts.readtruth
+doSep = opts.relativesep
 plotResidual = opts.residualmotion
 dumpSamples = opts.dumpsamples
 cornerDump = opts.cornerdump
@@ -1244,14 +1286,15 @@ nttag = timetag()+'_'+root
 print('---Using {} and {}'.format(root,nttag))
 
 #------ Generate some data --------
-np.random.seed(42)
+np.random.seed(1543)
 #There are some families of functions. Derived from a model description:
 
 ffits = {'skyfprlx':skyfprlx,
         'skyfpbin':skyfpbin,
         'pparlx':pparlx,
         'sky7':skym7,
-        'skyfc2':skyfc2}
+        'skyfc2':skyfc2,
+        'skyfsep':skyfsep}
 
 funfile = 'skym_par_'+root
 datafile = 'skym_data_'+root+'.yaml'
@@ -1340,16 +1383,49 @@ if True:
     if debug > 3: print(thedata)
 
     obs = []
-    for star in thedata:
-        obs.append({'nps':star['nps'],
-            't':np.array(star['t']),
-            'x':np.array(star['x']),
-            'y':np.array(star['y']),
-            'xr':np.array(star['xr']),
-            'yr':np.array(star['yr'])})
+    if doSep:
+        print(' Do separation')
+        print(thedata)
+        if (len(thedata) == 1):
+            print('Can only work with two stars')
+        else:
+            #assume he 2nd star entries are fewer
+            ncom = 0
+            outt = []
+            outx = []
+            outy = []
+            outxr = []
+            outyr = []
+            for j,tsec in enumerate(thedata[1]['t']):
+                for i,tone in enumerate(thedata[0]['t']):
+                    if (abs(tsec-tone)<1):
+                        print(tone,tsec)
+                        #huibhier
+                        ncom+=1
+                        outt.append(tone)
+                        outx.append(thedata[1]['x'][j]-thedata[0]['x'][i])
+                        outy.append(thedata[1]['y'][j]-thedata[0]['y'][i])
+                        outxr.append(np.sqrt(0.5*(thedata[1]['xr'][j]**2+
+                                                    thedata[0]['xr'][i]**2)))
+                        outyr.append(np.sqrt(0.5*(thedata[1]['yr'][j]**2+
+                                                    thedata[0]['yr'][i]**2)))
+            obs.append({'nps':ncom,
+                't':np.array(outt),
+                'x':np.array(outx),
+                'y':np.array(outy),
+                'xr':np.array(outxr),
+                'yr':np.array(outyr)})
+    else:
+        for star in thedata:
+            obs.append({'nps':star['nps'],
+                't':np.array(star['t']),
+                'x':np.array(star['x']),
+                'y':np.array(star['y']),
+                'xr':np.array(star['xr']),
+                'yr':np.array(star['yr'])})
 
     # Maximum likelihood first
-    np.random.seed(42)
+    np.random.seed(1203)
     outp.write('Using seed2 {}\n'.format(np.random.random()))
 
     if knowTruth:
@@ -1449,7 +1525,7 @@ if doBayes:
     for i,par in enumerate(thefun['tofit']+thefun['tomod']):
         mcmc = np.percentile(flat_samples[:, i], [16, 50, 84])
         q = np.diff(mcmc)
-        txt = "{3} = {0:.3f}_{{-{1:.3f}}}^{{{2:.3f}}}\n"
+        txt = "\mathrm{{{3}}} = {0:.3f}_{{-{1:.3f}}}^{{{2:.3f}}}\n"
         txt = txt.format(mcmc[1], q[0], q[1], par)
         outp.write(txt)
         tmpout.update({par:{'fit':float(mcmc[1]),'minus':float(q[0]),'plus':float(q[1])}})
