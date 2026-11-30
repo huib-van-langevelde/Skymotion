@@ -326,9 +326,15 @@ def eccentric_anomaly(t, orb_T_0, orb_P, orb_e):
     M = 2 * np.pi * (t - orb_T_0) / orb_P
     
     #print('mmmm',M,t,orb_T_0,orb_P) 
-    
-    E_obs = M + (orb_e * np.sin(M)) + ((orb_e**2) * np.sin(2 * M)/M)
-    
+    '''for years the next line  ended with sin(2 * M)/M
+       but should be we think now:         sin(2 * M)/2
+       see e.g. https://arxiv.org/pdf/1609.00915
+       as the iteration is till OK , effects are minmal
+       20 Nov 2026, thenaks P Keller & Claude
+    '''
+
+    #E_obs = M + (orb_e * np.sin(M)) + ((orb_e**2) * np.sin(2 * M)/M)
+    E_obs = M + (orb_e * np.sin(M)) + ((orb_e**2) * np.sin(2 * M)/2)
 
     
     for solve_iteration in range(10):
