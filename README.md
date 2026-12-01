@@ -3,7 +3,8 @@ Skymotion
 =========
 
 Cleaning up to support Paul Boven's first GJ3789 paper: Boven et al., 2026 A&A 715 A236
-1 dec 2026 small fix to start value of anomaky
+
+1 dec 2026 small fix to start value of anomaly
 
 In the Examples directory there is a simplpe example for creating data and then fitting.
 The example with prlxf is simple parallax only fit.
